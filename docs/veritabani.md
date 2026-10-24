@@ -35,6 +35,7 @@
 | day_of_week | sayı | 0 = Pazartesi ... 6 = Pazar |
 | open_time | saat | 09:00 |
 | close_time | saat | 19:00 |
+| staff_id | sayı, FK -> staff.id | |
 
 ## appointments (randevular)
 | sütun | tip | açıklama |
@@ -46,6 +47,15 @@
 | start_time | tarih-saat | başlangıç |
 | end_time | tarih-saat | bitiş |
 | status | metin | "booked", "cancelled", "no_show" |
+| staff_id | sayı, FK -> staff.id | |
+
+## staff (çalışanlar)
+| sütun | tip | açıklama |
+|---|---|---|
+| id | sayı, PK | |
+| business_id | sayı, FK → businesses.id | hangi işletmede çalışıyor |
+| full_name | metin | "Can Demir" |
+| is_active | evet/hayır | işten ayrıldıysa "hayır" |
 
 ## İlişkiler
 - Bir kullanıcının bir işletmesi olabilir (1'e 1, ileride çoklu olabilir)
