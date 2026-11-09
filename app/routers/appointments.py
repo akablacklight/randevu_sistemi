@@ -66,3 +66,28 @@ def create_appointment(data: AppointmentCreate):
         "end_at": end_at,
         "status": "booked",
     }
+
+
+    # Randevuyu iptal eder (silmez, durumunu 'cancelled' yapar)
+@router.patch("/{appointment_id}/cancel")
+def cancel_appointment(appointment_id: int):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT status FROM appointments WHERE id = %s FOR UPDATE",
+                (appointment_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Randevu bulunamadı")
+            if row[0] != "booked":
+                raise HTTPException(status_code=409, detail="Bu randevu iptal edilemez")
+
+            cur.execute(
+                "UPDATE appointments SET status = 'cancelled' WHERE id = %s",
+                (appointment_id,),
+            )
+
+    return {"id": appointment_id, "status": "cancelled"}
+
+
