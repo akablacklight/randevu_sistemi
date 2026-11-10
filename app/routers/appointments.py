@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -89,5 +89,38 @@ def cancel_appointment(appointment_id: int):
             )
 
     return {"id": appointment_id, "status": "cancelled"}
+
+
+    # Personelin verilen gündeki randevularını saat sırasıyla listeler
+@router.get("")
+def list_appointments(staff_id: int, date: date):
+    day_start = datetime.combine(date, datetime.min.time(), tzinfo=TR)
+    day_end = day_start + timedelta(days=1)
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT a.id, a.start_at, a.end_at, a.status, "
+                "u.full_name, s.name "
+                "FROM appointments a "
+                "JOIN users u ON u.id = a.customer_id "
+                "JOIN services s ON s.id = a.service_id "
+                "WHERE a.staff_id = %s AND a.start_at >= %s AND a.start_at < %s "
+                "ORDER BY a.start_at",
+                (staff_id, day_start, day_end),
+            )
+            rows = cur.fetchall()
+
+    return [
+        {
+            "id": row[0],
+            "start_at": row[1],
+            "end_at": row[2],
+            "status": row[3],
+            "customer_name": row[4],
+            "service_name": row[5],
+        }
+        for row in rows
+    ]
 
 
