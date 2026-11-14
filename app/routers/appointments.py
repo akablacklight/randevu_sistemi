@@ -73,16 +73,18 @@ def create_appointment(data: AppointmentCreate, current_user: dict = Depends(get
 
     # Randevuyu iptal eder (silmez, durumunu 'cancelled' yapar)
 @router.patch("/{appointment_id}/cancel")
-def cancel_appointment(appointment_id: int):
+def cancel_appointment(appointment_id: int, current_user: dict = Depends(get_current_user)):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT status FROM appointments WHERE id = %s FOR UPDATE",
+                "SELECT status, customer_id FROM appointments WHERE id = %s FOR UPDATE",
                 (appointment_id,),
             )
             row = cur.fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Randevu bulunamadı")
+            if row[1] != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Bu randevu size ait değil")
             if row[0] != "booked":
                 raise HTTPException(status_code=409, detail="Bu randevu iptal edilemez")
 
