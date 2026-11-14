@@ -1,9 +1,10 @@
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.database import get_connection
+from app.routers.auth import get_current_user
 from app.routers.availability import TR, find_free_slots
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
@@ -11,7 +12,7 @@ router = APIRouter(prefix="/appointments", tags=["appointments"])
 
 # Randevu isteğinde gelmesi gereken bilgileri tanımlar
 class AppointmentCreate(BaseModel):
-    customer_id: int
+    # customer_id: int
     staff_id: int
     service_id: int
     start_at: datetime
@@ -19,7 +20,8 @@ class AppointmentCreate(BaseModel):
 
 # İstenen saat boşsa yeni randevu kaydeder
 @router.post("", status_code=201)
-def create_appointment(data: AppointmentCreate):
+def create_appointment(data: AppointmentCreate, current_user: dict = Depends(get_current_user)):
+    customer_id = current_user["id"]
     start_at = data.start_at
     if start_at.tzinfo is None:
         start_at = start_at.replace(tzinfo=TR)
@@ -27,7 +29,7 @@ def create_appointment(data: AppointmentCreate):
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM users WHERE id = %s", (data.customer_id,))
+            cur.execute("SELECT 1 FROM users WHERE id = %s", (customer_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Müşteri bulunamadı")
 
@@ -56,12 +58,13 @@ def create_appointment(data: AppointmentCreate):
                 "INSERT INTO appointments "
                 "(customer_id, staff_id, service_id, start_at, end_at, status) "
                 "VALUES (%s, %s, %s, %s, %s, 'booked') RETURNING id",
-                (data.customer_id, data.staff_id, data.service_id, start_at, end_at),
+                (customer_id, data.staff_id, data.service_id, start_at, end_at),
             )
             new_id = cur.fetchone()[0]
 
     return {
         "id": new_id,
+        "customer_id": customer_id,
         "start_at": start_at,
         "end_at": end_at,
         "status": "booked",
@@ -100,7 +103,7 @@ def list_appointments(staff_id: int, date: date):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT a.id, a.start_at, a.end_at, a.status, "
+                "SELECT a.id, a.start_at, a.end_at, a.status, a.customer_id,  "
                 "u.full_name, s.name "
                 "FROM appointments a "
                 "JOIN users u ON u.id = a.customer_id "
@@ -117,8 +120,9 @@ def list_appointments(staff_id: int, date: date):
             "start_at": row[1],
             "end_at": row[2],
             "status": row[3],
-            "customer_name": row[4],
-            "service_name": row[5],
+            "customer_id": row[4],
+            "customer_name": row[5],
+            "service_name": row[6],
         }
         for row in rows
     ]

@@ -6,7 +6,8 @@ from typing import Literal
 import jwt
 from dotenv import load_dotenv
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
@@ -22,6 +23,7 @@ password_hasher = PasswordHash.recommended()
 SECRET_KEY = os.environ["SECRET_KEY"]
 ALGORITHM = "HS256"
 TOKEN_MINUTES = 60
+bearer_scheme = HTTPBearer()
 
 # Kayıt isteğinde gelmesi gereken bilgileri tanımlar
 class RegisterRequest(BaseModel):
@@ -87,3 +89,19 @@ def login(data: LoginRequest):
     token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
     return {"access_token": token, "token_type": "bearer"}
+
+
+# Token'ı doğrular, geçerliyse kullanıcının id ve rolünü döndürür
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Geçersiz veya süresi dolmuş token")
+
+    return {"id": int(payload["sub"]), "role": payload["role"]}
+
+
+# Token sahibinin kim olduğunu gösterir (deneme amaçlı)
+@router.get("/me")
+def me(current_user: dict = Depends(get_current_user)):
+    return current_user

@@ -11,6 +11,11 @@ app.include_router(availability.router)
 app.include_router(appointments.router)
 app.include_router(auth.router)
 
+
+@app.get("/")
+def root():
+    return {"message": "Randevu Platformu çalışıyor"}
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
