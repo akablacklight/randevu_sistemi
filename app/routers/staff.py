@@ -14,16 +14,18 @@ class StaffCreate(BaseModel):
     business_id: int = Field(gt=0)
     full_name: str = Field(min_length=1, max_length=100)
 
+
 class WorkingHourItem(BaseModel):
     day_of_week: int = Field(ge=0, le=6)
     start_time: time
     end_time: time
 
+
 class WorkingHoursUpdate(BaseModel):
     hours: list[WorkingHourItem]
 
 
-
+# İşletmeye yeni personel ekler, sadece işletme sahibi yapabilir
 @router.post("", status_code=201)
 def create_staff(staff: StaffCreate, current_user: dict = Depends(get_current_user)):
     with get_connection() as conn:
@@ -41,9 +43,7 @@ def create_staff(staff: StaffCreate, current_user: dict = Depends(get_current_us
     return {"id": row[0], "business_id": row[1], "full_name": row[2], "is_active": row[3]}
 
 
-
-
-
+# Bir işletmenin aktif personelini listeler, herkese açık
 @router.get("")
 def list_staff(business_id: int):
     with get_connection() as conn:
@@ -63,6 +63,7 @@ def list_staff(business_id: int):
     ]
 
 
+# Personelin haftalık çalışma saatlerini kaydeder, sadece işletme sahibi yapabilir
 @router.put("/{staff_id}/working-hours")
 def set_working_hours(
     staff_id: int, 
@@ -100,6 +101,7 @@ def set_working_hours(
     return {"staff_id": staff_id, "saved_days": len(data.hours)}
 
 
+# Personelin çalışma saatlerini gösterir, herkese açık
 @router.get("/{staff_id}/working-hours")
 def get_working_hours(staff_id: int):
     with get_connection() as conn:
