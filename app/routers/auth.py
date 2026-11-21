@@ -105,3 +105,13 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_
 @router.get("/me")
 def me(current_user: dict = Depends(get_current_user)):
     return current_user
+
+
+# Kullanıcının bu işletmenin sahibi olduğunu kontrol eder, değilse hata verir
+def check_business_owner(cur, business_id: int, user_id: int):
+    cur.execute("SELECT owner_id FROM businesses WHERE id = %s", (business_id,))
+    row = cur.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="İşletme bulunamadı")
+    if row[0] != user_id:
+        raise HTTPException(status_code=403, detail="Bu işletme üzerinde yetkiniz yok")

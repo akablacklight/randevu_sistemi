@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.database import get_connection
-from app.routers.auth import get_current_user
+from app.routers.auth import get_current_user, check_business_owner
 from app.routers.availability import TR, find_free_slots
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
@@ -71,20 +71,31 @@ def create_appointment(data: AppointmentCreate, current_user: dict = Depends(get
     }
 
 
-    # Randevuyu iptal eder (silmez, durumunu 'cancelled' yapar)
+# Randevuyu iptal eder (silmez, durumunu 'cancelled' yapar)
 @router.patch("/{appointment_id}/cancel")
 def cancel_appointment(appointment_id: int, current_user: dict = Depends(get_current_user)):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT status, customer_id FROM appointments WHERE id = %s FOR UPDATE",
+                "SELECT a.status, a.customer_id, b.owner_id "
+                "FROM appointments a "
+                "JOIN staff s ON s.id = a.staff_id "
+                "JOIN businesses b ON b.id = s.business_id "
+                "WHERE a.id = %s "
+                "FOR UPDATE OF a",
                 (appointment_id,),
             )
+            
             row = cur.fetchone()
+
             if row is None:
                 raise HTTPException(status_code=404, detail="Randevu bulunamadı")
-            if row[1] != current_user["id"]:
-                raise HTTPException(status_code=403, detail="Bu randevu size ait değil")
+            
+            is_customer = row[1] == current_user["id"]
+            is_owner = row[2] == current_user["id"]
+            if not (is_customer or is_owner):
+                raise HTTPException(status_code=403, detail="Bu randevu üzerinde yetkiniz yok")  
+            
             if row[0] != "booked":
                 raise HTTPException(status_code=409, detail="Bu randevu iptal edilemez")
 
@@ -96,16 +107,24 @@ def cancel_appointment(appointment_id: int, current_user: dict = Depends(get_cur
     return {"id": appointment_id, "status": "cancelled"}
 
 
-    # Personelin verilen gündeki randevularını saat sırasıyla listeler
+# Personelin verilen gündeki randevularını saat sırasıyla listeler
 @router.get("")
-def list_appointments(staff_id: int, date: date):
+def list_appointments(staff_id: int, date: date, current_user: dict = Depends(get_current_user)):
     day_start = datetime.combine(date, datetime.min.time(), tzinfo=TR)
     day_end = day_start + timedelta(days=1)
 
     with get_connection() as conn:
         with conn.cursor() as cur:
+
+            cur.execute("SELECT business_id FROM staff WHERE id = %s", (staff_id,))
+            staff_row = cur.fetchone()
+            if staff_row is None:
+                raise HTTPException(status_code=404, detail="Personel bulunamadı")
+
+            check_business_owner(cur, staff_row[0], current_user["id"])
+
             cur.execute(
-                "SELECT a.id, a.start_at, a.end_at, a.status, a.customer_id,  "
+                "SELECT a.id, a.start_at, a.end_at, a.status, a.customer_id, "
                 "u.full_name, s.name "
                 "FROM appointments a "
                 "JOIN users u ON u.id = a.customer_id "
