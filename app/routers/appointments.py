@@ -149,3 +149,32 @@ def list_appointments(staff_id: int, date: date, current_user: dict = Depends(ge
     ]
 
 
+# Giriş yapmış kullanıcının kendi randevularını listeler
+@router.get("/me")
+def list_my_appointments(current_user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT a.id, b.name, s.full_name, sv.name, a.start_at, a.end_at, a.status "
+                "FROM appointments a "
+                "JOIN staff s ON s.id = a.staff_id "
+                "JOIN businesses b ON b.id = s.business_id "
+                "JOIN services sv ON sv.id = a.service_id "
+                "WHERE a.customer_id = %s "
+                "ORDER BY a.start_at",
+                (current_user["id"],),
+            )
+            rows = cur.fetchall()
+    return [
+        {
+            "id": r[0],
+            "business_name": r[1],
+            "staff_name": r[2],
+            "service_name": r[3],
+            "start_at": r[4],
+            "end_at": r[5],
+            "status": r[6],
+        }
+        for r in rows
+    ]
+
