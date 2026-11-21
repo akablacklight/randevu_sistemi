@@ -1,10 +1,10 @@
-from fastapi import APIRouter
+from datetime import time
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.database import get_connection
-
-from datetime import time
-from fastapi import HTTPException
+from app.routers.auth import check_business_owner, get_current_user
 
 
 router = APIRouter(prefix="/staff", tags=["staff"])
@@ -22,13 +22,13 @@ class WorkingHourItem(BaseModel):
 class WorkingHoursUpdate(BaseModel):
     hours: list[WorkingHourItem]
 
+
+
 @router.post("", status_code=201)
-def create_staff(staff: StaffCreate):
+def create_staff(staff: StaffCreate, current_user: dict = Depends(get_current_user)):
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM businesses WHERE id = %s", (staff.business_id,))
-            if cur.fetchone() is None:
-                raise HTTPException(status_code=404, detail="İşletme bulunamadı")
+            check_business_owner(cur, staff.business_id, current_user["id"])
 
             cur.execute(
                 "INSERT INTO staff (business_id, full_name) "
@@ -64,7 +64,12 @@ def list_staff(business_id: int):
 
 
 @router.put("/{staff_id}/working-hours")
-def set_working_hours(staff_id: int, data: WorkingHoursUpdate):
+def set_working_hours(
+    staff_id: int, 
+    data: WorkingHoursUpdate,
+    current_user: dict = Depends(get_current_user),
+    ):
+
     for h in data.hours:
         if h.end_time <= h.start_time:
             raise HTTPException(
@@ -74,9 +79,12 @@ def set_working_hours(staff_id: int, data: WorkingHoursUpdate):
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM staff WHERE id = %s", (staff_id,))
-            if cur.fetchone() is None:
+            cur.execute("SELECT business_id FROM staff WHERE id = %s", (staff_id,))
+            staff_row = cur.fetchone()
+            if staff_row is None:
                 raise HTTPException(status_code=404, detail="Çalışan bulunamadı")
+
+            check_business_owner(cur, staff_row[0], current_user["id"])
 
             for h in data.hours:
                 cur.execute(
