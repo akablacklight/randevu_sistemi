@@ -54,3 +54,29 @@ def get_business(business_id: int):
     return {"id": row[0], "owner_id": row[1], "name": row[2], "created_at": row[3]}
 
 
+# İşletmede randevusuna gelmeyen müşterileri sayısıyla listeler
+@router.get("/{business_id}/no-shows")
+def list_no_shows(business_id: int, current_user: dict = Depends(get_current_user)):
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT owner_id FROM businesses WHERE id = %s", (business_id,))
+            business = cur.fetchone()
+            if business is None:
+                raise HTTPException(status_code=404, detail="İşletme bulunamadı")
+            if business[0] != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Bu işletmenin sahibi değilsiniz")
+            cur.execute(
+                "SELECT u.id, u.full_name, u.email, COUNT(*) AS no_show_count "
+                "FROM appointments a "
+                "JOIN staff s ON s.id = a.staff_id "
+                "JOIN users u ON u.id = a.customer_id "
+                "WHERE s.business_id = %s AND a.status = 'no_show' "
+                "GROUP BY u.id, u.full_name, u.email "
+                "ORDER BY no_show_count DESC",
+                (business_id,),
+            )
+            rows = cur.fetchall()
+    return [
+        {"customer_id": r[0], "full_name": r[1], "email": r[2], "no_show_count": r[3]}
+        for r in rows
+    ]
