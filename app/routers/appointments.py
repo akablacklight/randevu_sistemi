@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -177,4 +178,46 @@ def list_my_appointments(current_user: dict = Depends(get_current_user)):
         }
         for r in rows
     ]
+
+
+
+# Randevu durumunu değiştirirken gelmesi gereken bilgiyi tanımlar
+class StatusUpdate(BaseModel):
+    status: Literal["completed", "no_show"]
+
+
+# Randevuyu tamamlandı veya gelmedi olarak işaretler, sadece işletme sahibi yapabilir
+@router.patch("/{appointment_id}/status")
+def update_appointment_status(
+    appointment_id: int,
+    data: StatusUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT a.status, a.start_at, b.owner_id "
+                "FROM appointments a "
+                "JOIN staff s ON s.id = a.staff_id "
+                "JOIN businesses b ON b.id = s.business_id "
+                "WHERE a.id = %s "
+                "FOR UPDATE OF a",
+                (appointment_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Randevu bulunamadı")
+            status, start_at, owner_id = row
+            if owner_id != current_user["id"]:
+                raise HTTPException(status_code=403, detail="Bu randevu üzerinde yetkiniz yok")
+            if status != "booked":
+                raise HTTPException(status_code=409, detail="Sadece aktif randevunun durumu değiştirilebilir")
+            if start_at > datetime.now(TR):
+                raise HTTPException(status_code=400, detail="Randevu saati henüz gelmedi")
+            cur.execute(
+                "UPDATE appointments SET status = %s WHERE id = %s",
+                (data.status, appointment_id),
+            )
+    return {"id": appointment_id, "status": data.status}
 
