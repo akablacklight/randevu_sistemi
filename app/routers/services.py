@@ -17,8 +17,17 @@ class ServiceCreate(BaseModel):
     price: Decimal = Field(ge=0)
 
 
+# Dışarı dönen hizmet verisinin şeklini tanımlar
+class ServiceOut(BaseModel):
+    id: int
+    business_id: int
+    name: str
+    duration_minutes: int
+    price: Decimal
+
+
 # İşletmeye yeni hizmet ekler (sadece işletme sahibi)
-@router.post("", status_code=201)
+@router.post("", status_code=201, response_model=ServiceOut)
 def create_service(service: ServiceCreate, current_user: dict = Depends(get_current_user)):
     with get_connection() as conn:
         with conn.cursor() as cur:
@@ -41,7 +50,7 @@ def create_service(service: ServiceCreate, current_user: dict = Depends(get_curr
 
 
 # Hizmetleri listeler (herkese açık)
-@router.get("")
+@router.get("", response_model=list[ServiceOut])
 def list_services(business_id: int | None = None):
     with get_connection() as conn:
         with conn.cursor() as cur:
