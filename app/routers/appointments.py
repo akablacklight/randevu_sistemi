@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.database import get_connection
@@ -110,8 +110,8 @@ def cancel_appointment(appointment_id: int, current_user: dict = Depends(get_cur
 
 # Personelin verilen gündeki randevularını saat sırasıyla listeler
 @router.get("")
-def list_appointments(staff_id: int, date: date, current_user: dict = Depends(get_current_user)):
-    day_start = datetime.combine(date, datetime.min.time(), tzinfo=TR)
+def list_appointments(staff_id: int, day: date = Query(alias="date"), current_user: dict = Depends(get_current_user)):
+    day_start = datetime.combine(day, datetime.min.time(), tzinfo=TR)
     day_end = day_start + timedelta(days=1)
 
     with get_connection() as conn:
